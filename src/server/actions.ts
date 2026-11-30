@@ -10,10 +10,11 @@ import {
 } from "@/db/schema";
 import { PIPELINE_STAGES, SERVICES, resolveSettings, type OrgSettings, type ServiceKey } from "@/lib/constants";
 import { createSession, destroySession, requirePermission, type SessionUser } from "@/lib/auth";
-import { encryptJson, hashPassword, randomToken, verifyPassword } from "@/lib/crypto";
+import { decryptJson, encryptJson, hashPassword, randomToken, verifyPassword } from "@/lib/crypto";
 import { PROVIDERS, getApiKey } from "@/lib/integrations";
 import { parseCsv } from "@/lib/utils";
 import { verifyAnthropicKey } from "@/agents/llm";
+import { MODELS } from "@/agents/definitions";
 import { executeCommand, type CommandResult } from "@/agents/orchestrator";
 import { addContactEmail, createBusinessAndLead } from "@/agents/discovery";
 import { handleInbound, syncInbox } from "@/agents/outreach";
@@ -142,6 +143,8 @@ export const removeIntegration = async (provider: string) => act("integrations.m
 
 // ───────────────────────── Agents ─────────────────────────
 export const updateAgent = async (key: string, patch: { model?: string; effort?: string; enabled?: boolean }) => act("agents.configure", async (s) => {
+  if (patch.model && !MODELS.some((m) => m.id === patch.model)) throw new Error("Unknown model.");
+  if (patch.effort && !["low", "medium", "high"].includes(patch.effort)) throw new Error("Unknown effort level.");
   await db.update(aiAgents).set(patch).where(and(eq(aiAgents.organizationId, s.orgId), eq(aiAgents.key, key)));
   await audit(s.orgId, s.userId, "agent.update", "agent", key, patch);
 }, ["/agents"]);
@@ -280,8 +283,9 @@ export const bulkLeads = async (leadIds: string[], action: string): Promise<Resu
     return { message: `${ids.length} lead(s) deleted.` };
   }
   if (action.startsWith("stage:")) {
-    for (const id of ids) await moveLead(id, action.slice(6));
-    return { message: `${ids.length} lead(s) moved.` };
+    let moved = 0;
+    for (const id of ids) if ((await moveLead(id, action.slice(6))).ok) moved++;
+    return { message: moved === ids.length ? `${moved} lead(s) moved.` : `${moved} of ${ids.length} lead(s) moved; the rest could not be moved.` };
   }
   throw new Error("Unknown bulk action.");
 }, ["/leads", "/pipeline", "/command"]);
@@ -347,7 +351,13 @@ export const saveProposal = async (input: { id?: string; leadId: string; title: 
 export const saveEmailAccount = async (input: { id?: string; provider: string; label: string; fromName: string; fromEmail: string; replyTo?: string; dailyLimit: number; minSecondsBetweenSends: number; credentials?: Record<string, string>; isDefault?: boolean }): Promise<Result<{ id: string; detail: string; connected: boolean }>> => act("integrations.manage", async (s) => {
   if (!["smtp", "resend", "gmail"].includes(input.provider)) throw new Error("Unknown provider.");
   if (input.provider !== "gmail" && !isValidEmail(input.fromEmail)) throw new Error("From address is not valid.");
-  const creds = input.credentials && Object.values(input.credentials).some(Boolean) ? encryptJson(input.credentials) : undefined;
+  // Blank fields keep their stored value, so a host or port can be changed without re-entering passwords.
+  let creds: string | undefined;
+  if (input.credentials && Object.values(input.credentials).some(Boolean)) {
+    const [prev] = input.id ? await db.select({ c: emailAccounts.credentials }).from(emailAccounts).where(and(eq(emailAccounts.id, input.id), eq(emailAccounts.organizationId, s.orgId))).limit(1) : [];
+    const filled = Object.fromEntries(Object.entries(input.credentials).filter(([, v]) => v !== "" && v != null));
+    creds = encryptJson({ ...(decryptJson<Record<string, string>>(prev?.c) ?? {}), ...filled });
+  }
   const values = { provider: input.provider, label: input.label.trim() || input.fromEmail, fromName: input.fromName.trim(), fromEmail: input.fromEmail.trim().toLowerCase(), replyTo: input.replyTo?.trim() || null, dailyLimit: Math.max(1, Math.min(500, input.dailyLimit || 40)), minSecondsBetweenSends: Math.max(10, input.minSecondsBetweenSends || 90), ...(creds ? { credentials: creds } : {}) };
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(emailAccounts).where(eq(emailAccounts.organizationId, s.orgId));
   const [row] = input.id
@@ -461,6 +471,7 @@ export const saveEmailCampaign = async (input: { id: string; name: string; appro
 export const followUpControl = async (id: string, action: "cancel" | "reschedule" | "now", at?: string) => act("outreach.approve", async (s) => {
   const [f] = await db.select().from(followUps).where(and(eq(followUps.id, id), eq(followUps.organizationId, s.orgId))).limit(1);
   if (!f) throw new Error("Follow-up not found.");
+  if (f.status !== "scheduled" && !(action === "cancel" && f.status === "drafted")) throw new Error(`This follow-up is already ${f.status}.`);
   if (action === "cancel") await db.update(followUps).set({ status: "cancelled", reason: `Cancelled by ${s.name}` }).where(eq(followUps.id, id));
   if (action === "reschedule") { const d = new Date(at ?? ""); if (Number.isNaN(d.getTime())) throw new Error("Invalid date."); await db.update(followUps).set({ dueAt: d }).where(eq(followUps.id, id)); }
   if (action === "now") await db.update(followUps).set({ dueAt: new Date() }).where(eq(followUps.id, id));

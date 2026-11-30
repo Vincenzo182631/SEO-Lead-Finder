@@ -100,9 +100,10 @@ export async function processTask(task: AgentTask): Promise<void> {
     }
     const out = await handle(task);
     if (out.deferUntil) { await defer(task, out.deferUntil, out.note); return; }
-    await succeed(task.id, out.result);
+    // Queue the successor BEFORE marking this task done, so a workflow never looks finished in between.
     const chain = (task.payload as { chain?: ChainOpts }).chain ?? {};
     if (!out.stopChain && task.leadId && task.type !== "send_email" && task.type !== "draft_followup") await advance(task, task.type, chain);
+    await succeed(task.id, out.result);
   } catch (e) {
     const err = e as Error & { retryable?: boolean };
     await fail(task, err.message || "Unknown error", { retryable: err.retryable });

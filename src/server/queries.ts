@@ -167,7 +167,8 @@ export async function overview(orgId: string) {
 // ───────────────────────── Command center & agents ─────────────────────────
 export async function commandCenter(orgId: string) {
   const [taskAgg, active, queue, failed, completed, workflows, messages, [usage], byProvider, awaiting] = await Promise.all([
-    db.select({ status: agentTasks.status, n: count() }).from(agentTasks).where(and(eq(agentTasks.organizationId, orgId), gte(agentTasks.createdAt, new Date(Date.now() - 7 * 86400_000)))).groupBy(agentTasks.status),
+    // Live states (queued/running/paused) are counted in full; finished states cover the last 7 days.
+    db.select({ status: agentTasks.status, n: count() }).from(agentTasks).where(and(eq(agentTasks.organizationId, orgId), or(inArray(agentTasks.status, ["queued", "running", "paused"]), gte(agentTasks.createdAt, new Date(Date.now() - 7 * 86400_000))))).groupBy(agentTasks.status),
     db.select().from(agentTasks).where(and(eq(agentTasks.organizationId, orgId), eq(agentTasks.status, "running"))).orderBy(desc(agentTasks.startedAt)).limit(20),
     db.select().from(agentTasks).where(and(eq(agentTasks.organizationId, orgId), inArray(agentTasks.status, ["queued", "paused"]))).orderBy(asc(agentTasks.priority), asc(agentTasks.createdAt)).limit(25),
     db.select().from(agentTasks).where(and(eq(agentTasks.organizationId, orgId), eq(agentTasks.status, "failed"))).orderBy(desc(agentTasks.finishedAt)).limit(15),
@@ -239,8 +240,8 @@ export async function geoCoverage(orgId: string) {
     db.select({ state: businesses.state, discovered: count(), qualified: n(sql`count(*) filter (where ${leads.leadScore} >= 60)`), contacted: n(sql`count(*) filter (where ${leads.lastContactAt} is not null)`), won: n(sql`count(*) filter (where ${leads.stageKey} = 'won')`) }).from(leads).innerJoin(businesses, eq(leads.businessId, businesses.id)).where(eq(leads.organizationId, orgId)).groupBy(businesses.state),
     db.select({ t: campaignTargets, city: locations.city, state: locations.state, campaign: campaigns.name }).from(campaignTargets).innerJoin(locations, eq(campaignTargets.locationId, locations.id)).innerJoin(campaigns, eq(campaignTargets.campaignId, campaigns.id)).where(eq(campaignTargets.organizationId, orgId)).orderBy(sql`${campaignTargets.lastRunAt} desc nulls last`).limit(100),
   ]);
-  const pending = history.filter((h) => h.t.status === "pending" || h.t.status === "running");
-  return { cities, states, history, summary: { citiesResearched: new Set(history.filter((h) => h.t.status === "completed").map((h) => h.t.locationId)).size, citiesPending: new Set(pending.map((h) => h.t.locationId)).size, discovered: cities.reduce((s, c) => s + c.discovered, 0), qualified: cities.reduce((s, c) => s + c.qualified, 0), contactable: cities.reduce((s, c) => s + c.contactable, 0), contacted: cities.reduce((s, c) => s + c.contacted, 0), won: cities.reduce((s, c) => s + c.won, 0) } };
+  const [cov] = await db.select({ researched: n(sql`count(distinct ${campaignTargets.locationId}) filter (where ${campaignTargets.status} = 'completed')`), pending: n(sql`count(distinct ${campaignTargets.locationId}) filter (where ${campaignTargets.status} in ('pending','running'))`) }).from(campaignTargets).where(eq(campaignTargets.organizationId, orgId));
+  return { cities, states, history, summary: { citiesResearched: cov.researched, citiesPending: cov.pending, discovered: cities.reduce((s, c) => s + c.discovered, 0), qualified: cities.reduce((s, c) => s + c.qualified, 0), contactable: cities.reduce((s, c) => s + c.contactable, 0), contacted: cities.reduce((s, c) => s + c.contacted, 0), won: cities.reduce((s, c) => s + c.won, 0) } };
 }
 
 export async function topCities(state?: string, limit = 40) {
@@ -309,7 +310,7 @@ export async function emailSetup(orgId: string) {
     db.select({ approach: emailMessages.approach, sent: count(), replied: n(sql`count(*) filter (where ${emailThreads.status} = 'replied')`) }).from(emailMessages).innerJoin(emailThreads, eq(emailMessages.threadId, emailThreads.id)).where(and(eq(emailMessages.organizationId, orgId), eq(emailMessages.step, "initial"), isNotNull(emailMessages.sentAt))).groupBy(emailMessages.approach),
   ]);
   return {
-    accounts: accounts.map((a) => { const c = decryptJson<Record<string, string>>(a.credentials); return { ...a, credentials: null, hasCredentials: Boolean(c), credentialHints: c ? { host: c.host ?? null, user: c.user ?? null, imapHost: c.imapHost ?? null, email: c.email ?? null } : null }; }),
+    accounts: accounts.map((a) => { const c = decryptJson<Record<string, string>>(a.credentials); return { ...a, credentials: null, hasCredentials: Boolean(c), credentialHints: c ? { host: c.host ?? null, port: c.port ?? null, user: c.user ?? null, imapHost: c.imapHost ?? null, imapPort: c.imapPort ?? null, imapUser: c.imapUser ?? null, email: c.email ?? null } : null }; }),
     templates, sequences, suppression, stats, byApproach,
   };
 }

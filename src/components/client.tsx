@@ -41,13 +41,14 @@ export function useAction() {
   const [pending, start] = useTransition();
   const toast = useToast();
   const router = useRouter();
-  const run = useCallback(<R extends ActionResult>(fn: () => Promise<R>, opts: { success?: string | ((r: R) => string); onDone?: (r: R) => void; silent?: boolean } = {}) => {
+  const run = useCallback(<R extends ActionResult>(fn: () => Promise<R>, opts: { success?: string | ((r: Extract<R, { ok: true }>) => string); onDone?: (r: Extract<R, { ok: true }>) => void; silent?: boolean } = {}) => {
     start(async () => {
       try {
         const r = await fn();
         if (!r.ok) { toast(r.error ?? "Something went wrong.", "error"); return; }
-        if (opts.success && !opts.silent) toast(typeof opts.success === "function" ? opts.success(r) : opts.success);
-        opts.onDone?.(r);
+        const okResult = r as Extract<R, { ok: true }>;
+        if (opts.success && !opts.silent) toast(typeof opts.success === "function" ? opts.success(okResult) : opts.success);
+        opts.onDone?.(okResult);
         router.refresh();
       } catch (e) {
         toast((e as Error).message || "Something went wrong.", "error");

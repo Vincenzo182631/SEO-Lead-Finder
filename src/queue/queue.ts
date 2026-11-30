@@ -24,6 +24,8 @@ export async function enqueue(t: NewTask): Promise<string | null> {
     workflowExecutionId: t.workflowExecutionId ?? null, campaignId: t.campaignId ?? null, leadId: t.leadId ?? null,
     priority: t.priority ?? 100, runAfter: t.runAfter ?? new Date(), maxAttempts: t.maxAttempts ?? 3, dedupeKey: t.dedupeKey ?? null,
   }).onConflictDoNothing().returning({ id: agentTasks.id });
+  // New work re-opens a workflow that was already marked finished.
+  if (row && t.workflowExecutionId) await db.update(workflowExecutions).set({ status: "running", finishedAt: null }).where(and(eq(workflowExecutions.id, t.workflowExecutionId), inArray(workflowExecutions.status, ["completed", "failed"])));
   return row?.id ?? null;
 }
 
