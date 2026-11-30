@@ -1,0 +1,9 @@
+# Background worker for Lead Engine (runs the agent queue, follow-ups and reply monitoring).
+# Build:  docker build -f Dockerfile.worker -t lead-engine-worker .
+FROM node:22-slim
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY . .
+ENV NODE_ENV=production
+CMD ["npm", "run", "worker"]

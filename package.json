@@ -33,6 +33,7 @@
     "recharts": "^3.11.3",
     "robots-parser": "^3.1.2",
     "tailwind-merge": "^3.7.1",
+    "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -45,7 +46,6 @@
     "drizzle-kit": "^0.31.11",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
