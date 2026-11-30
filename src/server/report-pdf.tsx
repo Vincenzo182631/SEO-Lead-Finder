@@ -100,7 +100,7 @@ function Section({ n, title, children, brand }: { n: number; title: string; chil
   return (
     <View style={{ marginBottom: 14 }}>
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }} wrap={false}>
-        <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: brand, alignItems: "center", justifyContent: "center", marginRight: 8 }}><Text style={{ color: "#fff", fontSize: 9, fontFamily: "Helvetica-Bold" }}>{n}</Text></View>
+        <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: brand, alignItems: "center", justifyContent: "center", marginRight: 8 }}><Text style={{ color: "#fff", fontSize: 9, fontFamily: "Helvetica-Bold", lineHeight: 1 }}>{n}</Text></View>
         <Text style={{ fontSize: 14, fontFamily: "Helvetica-Bold" }}>{title}</Text>
       </View>
       {children}
@@ -158,7 +158,7 @@ export async function renderAuditReport(d: LeadDetail, settings: OrgSettings): P
         </View>
         <View style={{ paddingHorizontal: 44, paddingTop: 30 }}>
           <Text style={{ fontSize: 9, color: C.muted, textTransform: "uppercase" }}>Prepared for</Text>
-          <Text style={{ fontSize: 20, fontFamily: "Helvetica-Bold", marginTop: 3 }}>{biz.name}</Text>
+          <Text style={{ fontSize: 20, fontFamily: "Helvetica-Bold", marginTop: 4, marginBottom: 6, lineHeight: 1.25 }}>{biz.name}</Text>
           <Text style={[s.muted, { marginTop: 3 }]}>{[industryName(biz.industry), [biz.city, biz.state].filter(Boolean).join(", "), biz.website].filter(Boolean).join("  ·  ")}</Text>
           <Text style={[s.muted, { marginTop: 3 }]}>{date}</Text>
           <View style={{ flexDirection: "row", marginTop: 34, justifyContent: "space-between" }}>

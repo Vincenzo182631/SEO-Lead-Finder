@@ -336,6 +336,7 @@ export const saveDeal = async (input: { id?: string; leadId: string; name: strin
   if (input.id) await db.update(deals).set(values).where(and(eq(deals.id, input.id), eq(deals.organizationId, s.orgId)));
   else await db.insert(deals).values({ organizationId: s.orgId, leadId: input.leadId, ...values });
   if (values.status === "won") await setStage(s.orgId, input.leadId, "won", { manual: true, actor: s.name, actorType: "user" });
+  else if (values.status === "lost") await setStage(s.orgId, input.leadId, "lost", { manual: true, actor: s.name, actorType: "user" });
   else await setStage(s.orgId, input.leadId, "negotiation", { actorType: "user", actor: s.name, reason: "Deal created" });
 }, [`/leads/${input.leadId}`, "/pipeline", "/analytics", "/"]);
 

@@ -130,7 +130,8 @@ export async function crawlSite(ctx: Ctx, rawUrl: string, opts: { maxPages?: num
   const [sitemap, ...subPages] = await Promise.all([
     fetchSitemap(origin, sitemapRefs),
     ...targets.map(async (href) => {
-      const r = await fetchPage(ctx, href, { allowRender: false });
+      // Sites that refuse plain HTTP clients need rendering for their sub-pages too; others never pay for it.
+      const r = await fetchPage(ctx, href, { allowRender: home.via === "firecrawl" });
       return r.ok && r.html ? extractPage(r.html, r.finalUrl, r.status) : null;
     }),
   ]);

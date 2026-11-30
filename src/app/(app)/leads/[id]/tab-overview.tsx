@@ -6,7 +6,7 @@ import { formatDate, formatMoney, titleCase } from "@/lib/utils";
 import { QueueButton } from "./lead-controls";
 import { SOURCE_LABELS } from "./labels";
 import { ContactButton, CustomFieldsForm, FollowUpPicker, NotesEditor } from "./overview-client";
-import { ExtLink, KV, Prose, Section, list, num, safeUrl, str, type TabProps } from "./parts";
+import { ExtLink, KV, Prose, Section, num, safeUrl, str, type TabProps } from "./parts";
 
 const ELIGIBILITY: Record<string, [string, Tone]> = { eligible: ["Eligible for outreach", "success"], needs_review: ["Needs review", "warning"], ineligible: ["Ineligible", "danger"] };
 const VERIFICATION: Record<string, [string, Tone]> = {
@@ -178,7 +178,7 @@ export function OverviewTab({ d, canWrite, customFieldDefs }: TabProps & { custo
             : <p className="text-sm text-muted">No custom fields are defined. Add them under <Link className="text-accent hover:underline" href="/settings">Settings</Link> to track anything specific to your agency.</p>}
         </Section>
 
-        <Section title="Google Business Profile" action={gbp ? <DataBadge status="live" /> : <DataBadge status="unavailable" />}>
+        <Section title="Google Business Profile" description={gbp ? "As returned by the discovery source when this business was found." : undefined} action={gbp ? undefined : <DataBadge status="unavailable" />}>
           {gbp ? (
             <KV cols={2} rows={[
               ["Rating", num(gbp.rating) != null ? `${num(gbp.rating)} / 5` : null],

@@ -256,8 +256,8 @@ export async function auditList(orgId: string, kind: "website" | "seo" | "aeo" |
   const latest = sql`${t.createdAt} = (select max(x.created_at) from ${t} x where x.business_id = ${t.businessId})`;
   const where = and(eq(t.organizationId, orgId), latest, f.q ? ilike(businesses.name, `%${f.q}%`) : undefined, kind === "website" && f.filter ? eq(websiteAudits.category, f.filter) : undefined);
   const [rows, [{ total }]] = await Promise.all([
-    db.select({ audit: t, leadId: leads.id, name: businesses.name, domain: businesses.domain, city: businesses.city, state: businesses.state, industry: businesses.industry, leadScore: leads.leadScore }).from(t).innerJoin(businesses, eq(t.businessId, businesses.id)).innerJoin(leads, eq(leads.businessId, businesses.id)).where(where).orderBy(sql`${t.score} asc nulls last`).limit(pageSize).offset((page - 1) * pageSize),
-    db.select({ total: count() }).from(t).innerJoin(businesses, eq(t.businessId, businesses.id)).where(where),
+    db.select({ audit: t, leadId: leads.id, name: businesses.name, domain: businesses.domain, city: businesses.city, state: businesses.state, industry: businesses.industry, leadScore: leads.leadScore }).from(t).innerJoin(businesses, eq(t.businessId, businesses.id)).innerJoin(leads, eq(leads.businessId, businesses.id)).where(where).orderBy(kind === "competitor" ? sql`${t.score} desc nulls last` : sql`${t.score} asc nulls last`).limit(pageSize).offset((page - 1) * pageSize),
+    db.select({ total: count() }).from(t).innerJoin(businesses, eq(t.businessId, businesses.id)).innerJoin(leads, eq(leads.businessId, businesses.id)).where(where),
   ]);
   return { rows, total, page, pageSize };
 }
